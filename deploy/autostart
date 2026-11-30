@@ -1,0 +1,7 @@
+@/home/discoposse/Public/flag/deploy/kiosk.sh
+#@chromium-browser -kiosk http://discopi.local:5000/current-image
+#@chromium-browser -kiosk /home/discoposse/Public/flag/images/discoposse-podcast.png
+#@chromium-browser -kiosk /home/discoposse/Public/flag/images/snia-eod.png
+#@chromium-browser -kiosk /home/discoposse/Public/flag/images/gtm-delta.png
+#@chromium-browser -kiosk /home/discoposse/Public/flag/images/ddn-mic-flag.png
+

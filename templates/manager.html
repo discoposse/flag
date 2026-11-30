@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mic Flag · discopi</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='manager.css') }}">
+</head>
+<body style="--ar: {{ screen_w }} / {{ screen_h }};">
+
+<div class="tally" id="tally" aria-live="polite">
+  <span class="tally-lamp" aria-hidden="true"></span>
+  <span class="tally-label">ON AIR</span>
+  <span class="tally-name" id="tally-name">…</span>
+  <span class="tally-mode" id="tally-mode"></span>
+</div>
+
+<header class="mast">
+  <div class="mast-id">
+    <h1>Mic Flag</h1>
+    <span class="mono dim">discopi · {{ screen_w }}×{{ screen_h }} · {{ user }}</span>
+  </div>
+  <div class="mast-tools">
+    <label class="loop">
+      <input type="checkbox" id="ss-on">
+      <span>Loop every</span>
+      <input type="number" id="ss-secs" min="5" max="3600" step="5" value="30" aria-label="Seconds per image">
+      <span>s</span>
+    </label>
+    <label class="btn btn-ink" for="file-input">Add images</label>
+    <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+  </div>
+</header>
+
+<main>
+  <ol class="sheet" id="sheet"></ol>
+  <p class="empty" id="empty" hidden>No images yet. Drop some on this page or use “Add images”.</p>
+  <p class="hint mono dim">Drag frames to reorder · click a frame to preview · Alt + ← / → moves the focused frame · new uploads join the loop</p>
+</main>
+
+<div class="drop" id="drop" hidden><span>Drop to add to the sheet</span></div>
+
+<div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Preview">
+  <div class="viewer-frame"><img id="viewer-img" alt=""></div>
+  <div class="viewer-bar">
+    <span class="mono" id="viewer-name"></span>
+    <span class="viewer-actions">
+      <button class="btn btn-red" id="viewer-live">Put on air</button>
+      <button class="btn" id="viewer-close">Close</button>
+    </span>
+  </div>
+</div>
+
+<div class="toast mono" id="toast" role="status" hidden></div>
+
+<template id="frame-tpl">
+  <li class="frame" draggable="true" tabindex="0">
+    <div class="frame-head mono"><span class="frame-no"></span><span class="frame-flag">ON AIR</span></div>
+    <button class="frame-pic" type="button"><img alt="" loading="lazy" draggable="false"></button>
+    <div class="frame-cap">
+      <span class="frame-name mono"></span>
+      <span class="frame-meta mono dim"></span>
+    </div>
+    <div class="frame-acts">
+      <button type="button" class="act act-live">Put on air</button>
+      <label class="act act-loop"><input type="checkbox"> Loop</label>
+      <button type="button" class="act act-del">Delete</button>
+    </div>
+  </li>
+</template>
+
+<script src="{{ url_for('static', filename='manager.js') }}"></script>
+</body>
+</html>
