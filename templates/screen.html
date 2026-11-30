@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mic Flag</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
+  img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+        opacity: 0; transition: opacity 400ms linear; }
+  img.on { opacity: 1; }
+</style>
+</head>
+<body>
+<img id="a" alt=""><img id="b" alt="">
+<script>
+(function () {
+  var layers = [document.getElementById("a"), document.getElementById("b")];
+  var front = 0, shown = null;
+  function show(name, rev) {
+    var key = name + "@" + rev;
+    if (key === shown) return;
+    var next = layers[1 - front];
+    var src = "/img/screen/" + encodeURIComponent(name) + "?v=" + rev;
+    var pre = new Image();
+    pre.onload = function () {
+      next.src = src;
+      next.classList.add("on");
+      layers[front].classList.remove("on");
+      front = 1 - front;
+      shown = key;
+    };
+    pre.src = src;
+  }
+  function tick() {
+    fetch("/api/state", { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (s) {
+        if (s.on_air) show(s.on_air, s.on_air_rev);
+        var wait = 2000;
+        if (s.next_change_in != null) wait = Math.min(wait, Math.max(250, s.next_change_in * 1000 + 50));
+        setTimeout(tick, wait);
+      })
+      .catch(function () { setTimeout(tick, 3000); });  // keep the last image up
+  }
+  tick();
+})();
+</script>
+</body>
+</html>

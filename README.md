@@ -1,3 +1,74 @@
+# Mic Flag
+
+The Mic Flag is a Raspberry Pi 3 (`discopi`) driving a small HDMI screen. Chromium runs in kiosk mode on a local
+`/screen` page, and a small Flask app manages which image is on air.
+
+## What runs where
+
+| Piece | Where |
+|---|---|
+| Image manager (Flask + Pillow, served by waitress) | `app.py`, systemd unit `micflag.service`, **127.0.0.1:8090 only** |
+| Tailnet access | `tailscale serve` → `https://discopi.taild713f5.ts.net/` (tailnet HTTPS, not Funnel) |
+| Kiosk | `deploy/kiosk.sh`, started from `~/.config/lxsession/LXDE-pi/autostart` |
+| Images (originals, never modified) | `~/Public/flag/images` |
+| State, renders, trash | `~/.local/share/micflag/` (`state.json`, `renders/`, `trash/`) |
+
+The `/screen` page polls `/api/state` every 2 s and cross-fades to the new image, so changing the image never
+restarts Chromium. The slideshow is worked out from the clock, so the manager and the screen always agree.
+
+## Manager
+
+- Add images: the button, or drop files anywhere on the page. PNG, JPG, WebP or GIF; each file is checked with Pillow;
+  40 MB / 60 MP max. Filenames are cleaned with `secure_filename` and never overwrite an existing file.
+- Click a frame to preview it at the screen's aspect ratio. Use ← / → to browse.
+- Drag frames to reorder them, or focus a frame and press Alt + ← / →.
+- **Put on air** shows a frame now and stops the loop.
+- **Loop every N s** cycles through the frames that have Loop ticked, in sheet order.
+- **Delete** moves the file to `~/.local/share/micflag/trash/`. Nothing is unlinked.
+
+Write endpoints require an `X-MicFlag: 1` header, which blocks cross-site form posts. Every image name must match a
+file that's actually in the images folder, so path traversal isn't possible, and nothing shells out.
+
+### API
+
+```
+GET  /api/state
+POST /api/live       {"name": "ddn.png"}
+POST /api/order      {"order": [ ...every name... ]}
+POST /api/rotation   {"name": "ddn.png", "include": true}
+POST /api/slideshow  {"enabled": true, "seconds": 30}
+POST /api/delete     {"name": "ddn.png"}
+POST /api/upload     multipart, field "files" (repeatable), optional go_live=1
+GET  /current-image  what's on air now (JPEG)
+```
+
+For example, from any tailnet device:
+
+```
+curl -H 'X-MicFlag: 1' -H 'Content-Type: application/json' \
+  -d '{"name":"ddn-mic-flag.png"}' https://discopi.taild713f5.ts.net/api/live
+```
+
+## Install (on the Pi)
+
+```
+pip3 install --user waitress            # python3-flask and python3-pil come from apt
+sudo cp deploy/micflag.service /etc/systemd/system/ && sudo systemctl enable --now micflag
+sudo tailscale serve --bg --https=443 http://127.0.0.1:8090
+cp deploy/autostart ~/.config/lxsession/LXDE-pi/autostart   # kiosk -> /screen
+```
+
+The screen is a 480×800 HDMI panel rotated to landscape, with the framebuffer forced to 1280×720
+(see `/boot/config.txt`). Renders are fitted to 1280×720 (`MICFLAG_SCREEN_W/H`).
+
+## Legacy
+
+`image_changer.py` is the original Aug 2024 changer on :5000. It's kept for reference but no longer started.
+
+---
+
+<details><summary>Original README</summary>
+
 Here's a `README.md` file for your project:
 
 ```markdown
@@ -182,3 +253,4 @@ image_directory = "/home/discoposse/Public/flag/images"
 image_files = ["gtm-delta.png", "discoposse-podcast.png", "snia-eod.png"]  
 
 curl -F 'file=@/home/discoposse/Public/flag/images/discoposse-podcast.png' http://discopi.local:5000/change-image
+</details>
