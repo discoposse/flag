@@ -151,6 +151,35 @@ def _flatten(im):
     return im.convert("RGB")
 
 
+MIN_FREE_MB = int(os.environ.get("MICFLAG_MIN_FREE_MB", "150"))
+
+
+class LowMemory(Exception):
+    pass
+
+
+def _mem_available_mb():
+    try:
+        with open("/proc/meminfo") as fh:
+            for line in fh:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) // 1024
+    except OSError:
+        pass
+    return None
+
+
+def _check_memory(im):
+    """The Pi's kernel has the memory cgroup off, so systemd can't cap us.
+    Refuse a decode that would push MemAvailable under MIN_FREE_MB."""
+    avail = _mem_available_mb()
+    if avail is None:
+        return
+    need = im.size[0] * im.size[1] * 4 * 2 // (1024 * 1024) + 20
+    if avail - need < MIN_FREE_MB:
+        raise LowMemory("need ~%d MB, only %d MB available" % (need, avail))
+
+
 def _render(name, kind):
     src = os.path.join(IMAGE_DIR, name)
     rev = int(os.path.getmtime(src))
@@ -169,6 +198,7 @@ def _render(name, kind):
         with _render_lock, Image.open(src) as im:
             if im.format == "JPEG":
                 im.draft("RGB", (SCREEN_W, SCREEN_H))  # decode JPEGs at reduced size
+            _check_memory(im)
             orientation = im.getexif().get(0x0112, 1) if hasattr(im, "getexif") else 1
             # shrink first (reduce() is cheap), then flatten the small image
             im.thumbnail((SCREEN_W, SCREEN_H), Image.LANCZOS, reducing_gap=2.0)
@@ -246,6 +276,9 @@ def image(kind, name):
         abort(404)
     try:
         path = _render(name, kind)
+    except LowMemory as e:
+        app.logger.warning("render skipped for %s: %s", name, e)
+        abort(503, description="Pi is low on memory; try again shortly")
     except (UnidentifiedImageError, OSError):
         abort(415)
     resp = send_file(path, mimetype="image/jpeg", cache_timeout=31536000)
@@ -308,8 +341,8 @@ def api_upload():
     for n in added:
         try:
             _render(n, "thumb")  # also builds the screen render
-        except Exception:
-            pass
+        except Exception as e:
+            app.logger.warning("pre-render failed for %s: %s", n, e)
         log("uploaded %s" % n)
     return jsonify(added=added, rejected=rejected, state=public_state(load_state()))
 

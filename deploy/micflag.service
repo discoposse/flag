@@ -12,9 +12,10 @@ ExecStart=/usr/bin/python3 /home/discoposse/Public/flag/app.py
 Restart=on-failure
 RestartSec=3
 Nice=10
-# never let a big decode starve the kiosk
+# app refuses decodes that would leave < 150 MB available (memory cgroup is off on this kernel);
+# MemoryMax only applies if cgroup_enable=memory is ever added to cmdline.txt
+Environment=MICFLAG_MIN_FREE_MB=150
 MemoryMax=300M
-MemoryLimit=300M
 
 [Install]
 WantedBy=multi-user.target
