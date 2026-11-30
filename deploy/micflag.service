@@ -1,0 +1,16 @@
+[Unit]
+Description=Mic Flag image manager (127.0.0.1:8090, exposed via tailscale serve)
+After=network.target
+
+[Service]
+User=discoposse
+WorkingDirectory=/home/discoposse/Public/flag
+Environment=MICFLAG_IMAGES=/home/discoposse/Public/flag/images
+Environment=MICFLAG_SCREEN_W=1280
+Environment=MICFLAG_SCREEN_H=720
+ExecStart=/usr/bin/python3 /home/discoposse/Public/flag/app.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
