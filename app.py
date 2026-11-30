@@ -31,6 +31,8 @@ THUMB_W = 480
 ALLOWED_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 MIN_SLIDE_SECONDS = 5
 MAX_SLIDE_SECONDS = 3600
+MAX_PIXELS = int(os.environ.get("MICFLAG_MAX_PIXELS", "30000000"))  # 30 MP keeps decode memory sane on a Pi 3
+Image.MAX_IMAGE_PIXELS = MAX_PIXELS * 2
 
 for d in (IMAGE_DIR, DATA_DIR, TRASH_DIR, RENDER_DIR):
     os.makedirs(d, exist_ok=True)
@@ -137,26 +139,46 @@ def public_state(st):
 
 # ---------- renders (originals are never modified) ----------
 
+_render_lock = threading.Lock()  # one decode at a time: the Pi 3 has 1 GB shared with Chromium
+
+
+def _flatten(im):
+    if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+        im = im.convert("RGBA")
+        bg = Image.new("RGB", im.size, (0, 0, 0))
+        bg.paste(im, mask=im.split()[-1])
+        return bg
+    return im.convert("RGB")
+
+
 def _render(name, kind):
     src = os.path.join(IMAGE_DIR, name)
     rev = int(os.path.getmtime(src))
     out = os.path.join(RENDER_DIR, "%s.%s.%d.jpg" % (name, kind, rev))
     if os.path.exists(out):
         return out
-    with Image.open(src) as im:
-        im = ImageOps.exif_transpose(im)
-        if im.mode in ("RGBA", "LA", "P"):
-            im = im.convert("RGBA")
-            bg = Image.new("RGB", im.size, (0, 0, 0))
-            bg.paste(im, mask=im.split()[-1])
-            im = bg
-        else:
-            im = im.convert("RGB")
-        box = (SCREEN_W, SCREEN_H) if kind == "screen" else (THUMB_W, int(THUMB_W * SCREEN_H / SCREEN_W))
-        im.thumbnail(box, Image.LANCZOS)
-        tmp = out + ".tmp"
-        im.save(tmp, "JPEG", quality=90 if kind == "screen" else 82, optimize=True)
-        os.replace(tmp, out)
+    if kind == "thumb":
+        # thumbs come from the small screen render, never from the full original
+        base = _render(name, "screen")
+        with _render_lock, Image.open(base) as im:
+            im.thumbnail((THUMB_W, int(THUMB_W * SCREEN_H / SCREEN_W)), Image.LANCZOS)
+            tmp = out + ".tmp"
+            im.save(tmp, "JPEG", quality=82, optimize=True)
+            os.replace(tmp, out)
+    else:
+        with _render_lock, Image.open(src) as im:
+            if im.format == "JPEG":
+                im.draft("RGB", (SCREEN_W, SCREEN_H))  # decode JPEGs at reduced size
+            orientation = im.getexif().get(0x0112, 1) if hasattr(im, "getexif") else 1
+            # shrink first (reduce() is cheap), then flatten the small image
+            im.thumbnail((SCREEN_W, SCREEN_H), Image.LANCZOS, reducing_gap=2.0)
+            if orientation and orientation != 1:
+                im = ImageOps.exif_transpose(im)
+                im.thumbnail((SCREEN_W, SCREEN_H), Image.LANCZOS)
+            im = _flatten(im)
+            tmp = out + ".tmp"
+            im.save(tmp, "JPEG", quality=90, optimize=True)
+            os.replace(tmp, out)
     # drop stale renders of this file
     for f in os.listdir(RENDER_DIR):
         if f.startswith(name + "." + kind + ".") and os.path.join(RENDER_DIR, f) != out:
@@ -268,10 +290,10 @@ def api_upload():
                     probe.verify()
                 with Image.open(io.BytesIO(data)) as probe:
                     w, h = probe.size
-                if w * h > 60_000_000:
+                if w * h > MAX_PIXELS:
                     raise ValueError("too large")
             except Exception:
-                rejected.append({"name": raw_name, "why": "Not a readable image (or over 60 MP)"})
+                rejected.append({"name": raw_name, "why": "Not a readable image, or larger than %d MP" % (MAX_PIXELS // 1_000_000)})
                 continue
             name = _unique_name(name)
             tmp = os.path.join(IMAGE_DIR, "." + name + ".part")
@@ -285,8 +307,7 @@ def api_upload():
         save_state(st)
     for n in added:
         try:
-            _render(n, "thumb")
-            _render(n, "screen")
+            _render(n, "thumb")  # also builds the screen render
         except Exception:
             pass
         log("uploaded %s" % n)
