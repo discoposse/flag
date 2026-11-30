@@ -55,8 +55,14 @@ curl -H 'X-MicFlag: 1' -H 'Content-Type: application/json' \
 pip3 install --user waitress            # python3-flask and python3-pil come from apt
 sudo cp deploy/micflag.service /etc/systemd/system/ && sudo systemctl enable --now micflag
 sudo tailscale serve --bg --https=443 http://127.0.0.1:8090
-cp deploy/autostart ~/.config/lxsession/LXDE-pi/autostart   # kiosk -> /screen
+cp deploy/autostart ~/.config/lxsession/LXDE-pi/autostart   # kiosk -> /screen (only the kiosk line; no xscreensaver)
 ```
+
+This kernel has the memory cgroup off, so `MemoryMax` in the unit does nothing. Instead, `app.py` refuses any decode
+that would leave less than `MICFLAG_MIN_FREE_MB` (150) available and returns a 503.
+
+To restart the kiosk from SSH, take the environment from the running `lxsession` (`DISPLAY`, `XAUTHORITY`, `DBUS_SESSION_BUS_ADDRESS`,
+`XDG_RUNTIME_DIR`). Without it, Chromium's GPU process fails and the screen renders gray.
 
 The screen is a 480×800 HDMI panel rotated to landscape, with the framebuffer forced to 1280×720
 (see `/boot/config.txt`). Renders are fitted to 1280×720 (`MICFLAG_SCREEN_W/H`).
