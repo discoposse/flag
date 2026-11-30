@@ -11,6 +11,10 @@ Environment=MICFLAG_SCREEN_H=720
 ExecStart=/usr/bin/python3 /home/discoposse/Public/flag/app.py
 Restart=on-failure
 RestartSec=3
+Nice=10
+# never let a big decode starve the kiosk
+MemoryMax=300M
+MemoryLimit=300M
 
 [Install]
 WantedBy=multi-user.target
