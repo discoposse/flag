@@ -8,7 +8,7 @@ The Mic Flag is a Raspberry Pi 3 (`discopi`) driving a small HDMI screen. Chromi
 | Piece | Where |
 |---|---|
 | Image manager (Flask + Pillow, served by waitress) | `app.py`, systemd unit `micflag.service`, **127.0.0.1:8090 only** |
-| Tailnet access | `tailscale serve` → `https://discopi.<your-tailnet>.ts.net/` (tailnet HTTPS, not Funnel) |
+| Tailnet access | `tailscale serve` → `https://discopi.<your-tailnet>.ts.net/` (tailnet HTTPS, not Funnel). Run `tailscale serve status` on the Pi for the exact URL. |
 | Kiosk | `deploy/kiosk.sh`, started from `~/.config/lxsession/LXDE-pi/autostart` |
 | Images (originals, never modified) | `~/Public/flag/images` |
 | State, renders, trash | `~/.local/share/micflag/` (`state.json`, `renders/`, `trash/`) |
@@ -42,11 +42,13 @@ POST /api/upload     multipart, field "files" (repeatable), optional go_live=1
 GET  /current-image  what's on air now (JPEG)
 ```
 
-For example, from any tailnet device:
+For example, from any tailnet device. Get the URL with `tailscale serve status` on the Pi, and keep it out of
+anything you commit:
 
 ```
+MICFLAG_URL=https://discopi.<your-tailnet>.ts.net   # from `tailscale serve status`
 curl -H 'X-MicFlag: 1' -H 'Content-Type: application/json' \
-  -d '{"name":"ddn-mic-flag.png"}' https://discopi.<your-tailnet>.ts.net/api/live
+  -d '{"name":"ddn-mic-flag.png"}' "$MICFLAG_URL/api/live"
 ```
 
 ## Install (on the Pi)
@@ -55,6 +57,7 @@ curl -H 'X-MicFlag: 1' -H 'Content-Type: application/json' \
 pip3 install --user waitress            # python3-flask and python3-pil come from apt
 sudo cp deploy/micflag.service /etc/systemd/system/ && sudo systemctl enable --now micflag
 sudo tailscale serve --bg --https=443 http://127.0.0.1:8090
+tailscale serve status                  # prints the https://discopi.<tailnet>.ts.net URL
 cp deploy/autostart ~/.config/lxsession/LXDE-pi/autostart   # kiosk -> /screen (only the kiosk line; no xscreensaver)
 ```
 
